@@ -1,0 +1,363 @@
+"""Config flow, reauth flow, and options flow for KR Kidsnote Kit."""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import callback
+from homeassistant.helpers.selector import (
+    BooleanSelector,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
+
+from .client import BackupError, HttpError, KidsnoteClient, TransportError
+from .const import (
+    CONF_ARCHIVE_DIR,
+    CONF_CHILD_IDS,
+    CONF_INCLUDE_ALBUMS,
+    CONF_INCLUDE_MEDICATIONS,
+    CONF_INCLUDE_MENUS,
+    CONF_INCLUDE_NOTICES,
+    CONF_INCLUDE_RETURN_HOMES,
+    CONF_INCLUDE_SCHEDULES,
+    CONF_INCLUDE_TEMPERATURES,
+    CONF_INTERVAL_HOURS,
+    CONF_NOTIFY_EVENT,
+    CONF_PASSWORD,
+    CONF_SESSION_COOKIE,
+    CONF_USERNAME,
+    DEFAULT_INTERVAL_HOURS,
+    DOMAIN,
+    INTEGRATION_NAME,
+    MAX_INTERVAL_HOURS,
+    MIN_INTERVAL_HOURS,
+)
+from .coordinator import parse_child_ids, resolve_archive_dir
+from .kidsnote_auth import (
+    AuthError,
+    login,
+    normalize_cookie,
+    normalize_password,
+    normalize_username,
+)
+
+
+def _validate_credentials_sync(
+    username: str, password: str, session_cookie: str
+) -> str | None:
+    """Validate Kidsnote credentials or session cookie; returns error key or None."""
+    norm_cookie = normalize_cookie(session_cookie)
+    norm_user = normalize_username(username)
+    norm_pass = normalize_password(password)
+
+    with KidsnoteClient() as client:
+        if norm_cookie:
+            client.token = norm_cookie
+            try:
+                list(client.items("/api/v1/me/children/", alternate="children"))
+                return None
+            except HttpError as exc:
+                if exc.status in (401, 403):
+                    return "invalid_auth"
+                if exc.status == 429:
+                    return "rate_limited"
+                return "cannot_connect"
+            except (TransportError, BackupError):
+                return "cannot_connect"
+
+        if norm_user and norm_pass:
+            try:
+                token = login(norm_user, norm_pass)
+                client.token = token
+                list(client.items("/api/v1/me/children/", alternate="children"))
+                return None
+            except AuthError as exc:
+                if exc.reason == "2fa_enabled":
+                    return "2fa_enabled"
+                if exc.reason in ("invalid_credentials", "blocked"):
+                    return "invalid_auth"
+                if exc.reason == "rate_limited":
+                    return "rate_limited"
+                return "cannot_connect"
+            except (HttpError, TransportError, BackupError):
+                return "cannot_connect"
+
+    return "missing_credentials"
+
+
+class KidsnoteKitConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Handle a config flow for KR Kidsnote Kit."""
+
+    VERSION = 1
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            username = str(user_input.get(CONF_USERNAME, "") or "").strip()
+            password = str(user_input.get(CONF_PASSWORD, "") or "")
+            session_cookie = str(user_input.get(CONF_SESSION_COOKIE, "") or "").strip()
+            archive_dir = str(user_input.get(CONF_ARCHIVE_DIR, "") or "").strip()
+            child_ids_raw = str(user_input.get(CONF_CHILD_IDS, "") or "").strip()
+
+            try:
+                parse_child_ids(child_ids_raw)
+            except BackupError:
+                errors[CONF_CHILD_IDS] = "invalid_child_ids"
+
+            try:
+                resolved = resolve_archive_dir(self.hass, archive_dir)
+            except BackupError:
+                errors[CONF_ARCHIVE_DIR] = "invalid_archive_dir"
+                resolved = None
+
+            if not errors:
+                has_creds = bool((username and password) or session_cookie)
+                if has_creds:
+                    err = await self.hass.async_add_executor_job(
+                        _validate_credentials_sync, username, password, session_cookie
+                    )
+                    if err:
+                        errors["base"] = err
+                elif not (archive_dir and resolved and resolved.is_dir()):
+                    # Allow offline viewer mode if an existing archive folder is given,
+                    # otherwise require login or session_cookie.
+                    errors["base"] = "missing_credentials"
+
+            if not errors:
+                await self.async_set_unique_id(DOMAIN)
+                self._abort_if_unique_id_configured()
+                data = {
+                    CONF_USERNAME: username,
+                    CONF_PASSWORD: password,
+                    CONF_SESSION_COOKIE: normalize_cookie(session_cookie),
+                    CONF_INTERVAL_HOURS: max(
+                        MIN_INTERVAL_HOURS,
+                        int(user_input.get(CONF_INTERVAL_HOURS, DEFAULT_INTERVAL_HOURS)),
+                    ),
+                    CONF_CHILD_IDS: child_ids_raw,
+                    CONF_ARCHIVE_DIR: archive_dir,
+                    CONF_INCLUDE_ALBUMS: bool(user_input.get(CONF_INCLUDE_ALBUMS, True)),
+                    CONF_INCLUDE_NOTICES: bool(user_input.get(CONF_INCLUDE_NOTICES, True)),
+                    CONF_INCLUDE_MENUS: bool(user_input.get(CONF_INCLUDE_MENUS, True)),
+                    CONF_INCLUDE_SCHEDULES: bool(user_input.get(CONF_INCLUDE_SCHEDULES, True)),
+                    CONF_INCLUDE_MEDICATIONS: bool(user_input.get(CONF_INCLUDE_MEDICATIONS, True)),
+                    CONF_INCLUDE_RETURN_HOMES: bool(user_input.get(CONF_INCLUDE_RETURN_HOMES, True)),
+                    CONF_INCLUDE_TEMPERATURES: bool(user_input.get(CONF_INCLUDE_TEMPERATURES, True)),
+                    CONF_NOTIFY_EVENT: bool(user_input.get(CONF_NOTIFY_EVENT, True)),
+                }
+                return self.async_create_entry(title=INTEGRATION_NAME, data=data)
+
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_USERNAME, default=""): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.TEXT)
+                ),
+                vol.Optional(CONF_PASSWORD, default=""): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
+                vol.Optional(CONF_SESSION_COOKIE, default=""): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
+                vol.Optional(
+                    CONF_INTERVAL_HOURS, default=DEFAULT_INTERVAL_HOURS
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=MIN_INTERVAL_HOURS,
+                        max=MAX_INTERVAL_HOURS,
+                        step=1,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement="h",
+                    )
+                ),
+                vol.Optional(CONF_CHILD_IDS, default=""): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.TEXT)
+                ),
+                vol.Optional(CONF_ARCHIVE_DIR, default=""): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.TEXT)
+                ),
+                vol.Optional(CONF_INCLUDE_ALBUMS, default=True): BooleanSelector(),
+                vol.Optional(CONF_INCLUDE_NOTICES, default=True): BooleanSelector(),
+                vol.Optional(CONF_INCLUDE_MENUS, default=True): BooleanSelector(),
+                vol.Optional(CONF_INCLUDE_SCHEDULES, default=True): BooleanSelector(),
+                vol.Optional(CONF_INCLUDE_MEDICATIONS, default=True): BooleanSelector(),
+                vol.Optional(CONF_INCLUDE_RETURN_HOMES, default=True): BooleanSelector(),
+                vol.Optional(CONF_INCLUDE_TEMPERATURES, default=True): BooleanSelector(),
+                vol.Optional(CONF_NOTIFY_EVENT, default=True): BooleanSelector(),
+            }
+        )
+        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """Handle reauthentication when credentials or session expire."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        reauth_entry = self._get_reauth_entry()
+
+        if user_input is not None:
+            username = str(user_input.get(CONF_USERNAME, "") or "").strip()
+            password = str(user_input.get(CONF_PASSWORD, "") or "")
+            session_cookie = str(user_input.get(CONF_SESSION_COOKIE, "") or "").strip()
+
+            err = await self.hass.async_add_executor_job(
+                _validate_credentials_sync, username, password, session_cookie
+            )
+            if err:
+                errors["base"] = err
+            else:
+                updated = {
+                    **reauth_entry.data,
+                    CONF_USERNAME: username,
+                    CONF_PASSWORD: password,
+                    CONF_SESSION_COOKIE: normalize_cookie(session_cookie),
+                }
+                return self.async_update_reload_and_abort(reauth_entry, data=updated)
+
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_USERNAME, default=reauth_entry.data.get(CONF_USERNAME, "")
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
+                vol.Optional(CONF_PASSWORD, default=""): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
+                vol.Optional(CONF_SESSION_COOKIE, default=""): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="reauth_confirm", data_schema=schema, errors=errors
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return KidsnoteKitOptionsFlow()
+
+
+class KidsnoteKitOptionsFlow(OptionsFlow):
+    """Options flow for KR Kidsnote Kit (never prefills stored passwords or cookies)."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        current = {**self.config_entry.data, **self.config_entry.options}
+
+        if user_input is not None:
+            new_password = str(user_input.get(CONF_PASSWORD, "") or "")
+            new_cookie = str(user_input.get(CONF_SESSION_COOKIE, "") or "").strip()
+            child_ids_raw = str(user_input.get(CONF_CHILD_IDS, "") or "").strip()
+            archive_dir = str(user_input.get(CONF_ARCHIVE_DIR, "") or "").strip()
+
+            try:
+                parse_child_ids(child_ids_raw)
+            except BackupError:
+                errors[CONF_CHILD_IDS] = "invalid_child_ids"
+
+            try:
+                resolve_archive_dir(self.hass, archive_dir)
+            except BackupError:
+                errors[CONF_ARCHIVE_DIR] = "invalid_archive_dir"
+
+            if not errors:
+                # Preserve existing secret values if left blank in options form
+                final_opts = {
+                    CONF_USERNAME: str(user_input.get(CONF_USERNAME, "") or "").strip(),
+                    CONF_PASSWORD: new_password if new_password else current.get(CONF_PASSWORD, ""),
+                    CONF_SESSION_COOKIE: normalize_cookie(new_cookie)
+                    if new_cookie
+                    else current.get(CONF_SESSION_COOKIE, ""),
+                    CONF_INTERVAL_HOURS: max(
+                        MIN_INTERVAL_HOURS,
+                        int(user_input.get(CONF_INTERVAL_HOURS, DEFAULT_INTERVAL_HOURS)),
+                    ),
+                    CONF_CHILD_IDS: child_ids_raw,
+                    CONF_ARCHIVE_DIR: archive_dir,
+                    CONF_INCLUDE_ALBUMS: bool(user_input.get(CONF_INCLUDE_ALBUMS, True)),
+                    CONF_INCLUDE_NOTICES: bool(user_input.get(CONF_INCLUDE_NOTICES, True)),
+                    CONF_INCLUDE_MENUS: bool(user_input.get(CONF_INCLUDE_MENUS, True)),
+                    CONF_INCLUDE_SCHEDULES: bool(user_input.get(CONF_INCLUDE_SCHEDULES, True)),
+                    CONF_INCLUDE_MEDICATIONS: bool(user_input.get(CONF_INCLUDE_MEDICATIONS, True)),
+                    CONF_INCLUDE_RETURN_HOMES: bool(user_input.get(CONF_INCLUDE_RETURN_HOMES, True)),
+                    CONF_INCLUDE_TEMPERATURES: bool(user_input.get(CONF_INCLUDE_TEMPERATURES, True)),
+                    CONF_NOTIFY_EVENT: bool(user_input.get(CONF_NOTIFY_EVENT, True)),
+                }
+                return self.async_create_entry(title="", data=final_opts)
+
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_USERNAME, default=current.get(CONF_USERNAME, "")
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
+                vol.Optional(CONF_PASSWORD, default=""): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
+                vol.Optional(CONF_SESSION_COOKIE, default=""): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
+                vol.Optional(
+                    CONF_INTERVAL_HOURS,
+                    default=int(current.get(CONF_INTERVAL_HOURS, DEFAULT_INTERVAL_HOURS)),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=MIN_INTERVAL_HOURS,
+                        max=MAX_INTERVAL_HOURS,
+                        step=1,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement="h",
+                    )
+                ),
+                vol.Optional(
+                    CONF_CHILD_IDS, default=current.get(CONF_CHILD_IDS, "")
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
+                vol.Optional(
+                    CONF_ARCHIVE_DIR, default=current.get(CONF_ARCHIVE_DIR, "")
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
+                vol.Optional(
+                    CONF_INCLUDE_ALBUMS, default=bool(current.get(CONF_INCLUDE_ALBUMS, True))
+                ): BooleanSelector(),
+                vol.Optional(
+                    CONF_INCLUDE_NOTICES, default=bool(current.get(CONF_INCLUDE_NOTICES, True))
+                ): BooleanSelector(),
+                vol.Optional(
+                    CONF_INCLUDE_MENUS, default=bool(current.get(CONF_INCLUDE_MENUS, True))
+                ): BooleanSelector(),
+                vol.Optional(
+                    CONF_INCLUDE_SCHEDULES, default=bool(current.get(CONF_INCLUDE_SCHEDULES, True))
+                ): BooleanSelector(),
+                vol.Optional(
+                    CONF_INCLUDE_MEDICATIONS,
+                    default=bool(current.get(CONF_INCLUDE_MEDICATIONS, True)),
+                ): BooleanSelector(),
+                vol.Optional(
+                    CONF_INCLUDE_RETURN_HOMES,
+                    default=bool(current.get(CONF_INCLUDE_RETURN_HOMES, True)),
+                ): BooleanSelector(),
+                vol.Optional(
+                    CONF_INCLUDE_TEMPERATURES,
+                    default=bool(current.get(CONF_INCLUDE_TEMPERATURES, True)),
+                ): BooleanSelector(),
+                vol.Optional(
+                    CONF_NOTIFY_EVENT, default=bool(current.get(CONF_NOTIFY_EVENT, True))
+                ): BooleanSelector(),
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

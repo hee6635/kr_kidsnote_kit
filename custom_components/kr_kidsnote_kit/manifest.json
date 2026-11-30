@@ -1,0 +1,23 @@
+{
+  "domain": "kr_kidsnote_kit",
+  "name": "KR Kidsnote Kit",
+  "codeowners": [
+    "@redchupa"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom"
+  ],
+  "documentation": "https://github.com/redchupa/kr_kidsnote_kit",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/redchupa/kr_kidsnote_kit/issues",
+  "requirements": [
+    "olefile>=0.47",
+    "pypdf>=5.0.0"
+  ],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

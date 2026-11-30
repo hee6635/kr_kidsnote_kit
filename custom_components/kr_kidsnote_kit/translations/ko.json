@@ -1,0 +1,108 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "KR Kidsnote Kit",
+        "description": "키즈노트 계정(아이디·비밀번호 또는 session_cookie)을 입력하세요. 기존 로컬 백업 폴더 경로만 입력해 오프라인 뷰어로 사용할 수도 있습니다.",
+        "data": {
+          "username": "키즈노트 아이디 (세션 쿠키 사용 시 생략 가능)",
+          "password": "비밀번호",
+          "session_cookie": "세션 쿠키 (2단계 인증 계정용)",
+          "interval_hours": "동기화 주기 (시간, 최소 6시간)",
+          "child_ids": "백업할 아이 ID (쉼표 구분, 비우면 전체)",
+          "archive_dir": "보관함 저장 경로 (선택, 비우면 기본 내부 경로)",
+          "include_albums": "앨범 백업",
+          "include_notices": "공지사항 백업",
+          "include_menus": "식단표 백업",
+          "include_schedules": "일정표 백업",
+          "include_medications": "투약의뢰서 백업",
+          "include_return_homes": "귀가동의서 백업",
+          "include_temperatures": "체온기록 백업",
+          "notify_event": "새 기록 저장 시 Home Assistant 이벤트 발생"
+        }
+      },
+      "reauth_confirm": {
+        "title": "KR Kidsnote Kit 재인증",
+        "description": "키즈노트 세션이 만료되었거나 인증 정보가 필요합니다. 계정 정보 또는 새 session_cookie를 입력하세요.",
+        "data": {
+          "username": "키즈노트 아이디",
+          "password": "비밀번호",
+          "session_cookie": "세션 쿠키"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "아이디·비밀번호가 올바르지 않거나 세션 쿠키가 만료되었습니다.",
+      "2fa_enabled": "2단계 인증이 켜진 계정입니다. 브라우저에서 로그인한 뒤 session_cookie를 입력해 주세요.",
+      "rate_limited": "키즈노트 서버 보호 대기 중입니다. 잠시 후 다시 시도해 주세요.",
+      "cannot_connect": "키즈노트 서버에 연결할 수 없습니다.",
+      "missing_credentials": "아이디·비밀번호, session_cookie, 또는 기존 보관함 경로 중 하나를 입력해 주세요.",
+      "invalid_child_ids": "아이 ID는 양의 정수를 쉼표로 구분해 입력해 주세요.",
+      "invalid_archive_dir": "보관함 경로는 Home Assistant 설정 폴더, /media, 또는 /share 하위여야 합니다."
+    },
+    "abort": {
+      "already_configured": "KR Kidsnote Kit이 이미 구성되어 있습니다.",
+      "reauth_successful": "재인증이 완료되었습니다."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "KR Kidsnote Kit 옵션",
+        "description": "비밀번호와 세션 쿠키를 비워 두면 기존에 저장된 인증 정보가 유지됩니다.",
+        "data": {
+          "username": "키즈노트 아이디",
+          "password": "새 비밀번호 (비우면 기존 값 유지)",
+          "session_cookie": "새 세션 쿠키 (비우면 기존 값 유지)",
+          "interval_hours": "동기화 주기 (시간, 최소 6시간)",
+          "child_ids": "백업할 아이 ID (쉼표 구분, 비우면 전체)",
+          "archive_dir": "보관함 저장 경로 (선택)",
+          "include_albums": "앨범 백업",
+          "include_notices": "공지사항 백업",
+          "include_menus": "식단표 백업",
+          "include_schedules": "일정표 백업",
+          "include_medications": "투약의뢰서 백업",
+          "include_return_homes": "귀가동의서 백업",
+          "include_temperatures": "체온기록 백업",
+          "notify_event": "새 기록 저장 시 Home Assistant 이벤트 발생"
+        }
+      }
+    },
+    "error": {
+      "invalid_child_ids": "아이 ID는 양의 정수를 쉼표로 구분해 입력해 주세요.",
+      "invalid_archive_dir": "보관함 경로는 Home Assistant 설정 폴더, /media, 또는 /share 하위여야 합니다."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_backup_status": {
+        "name": "백업 상태"
+      },
+      "total_records": {
+        "name": "전체 보관 기록"
+      },
+      "upcoming_supplies": {
+        "name": "미확인 준비물 요청"
+      },
+      "archive_storage": {
+        "name": "보관함 사용 용량"
+      }
+    },
+    "calendar": {
+      "daycare_calendar": {
+        "name": "어린이집 일정"
+      }
+    },
+    "button": {
+      "sync_now": {
+        "name": "지금 동기화"
+      }
+    }
+  },
+  "issues": {
+    "auth_expired": {
+      "title": "키즈노트 재인증 필요",
+      "description": "KR Kidsnote Kit 인증에 실패했습니다({reason}). 통합 설정 화면에서 다시 로그인하거나 새 세션 쿠키를 등록해 주세요."
+    }
+  }
+}

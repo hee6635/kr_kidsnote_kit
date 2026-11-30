@@ -1,0 +1,60 @@
+"""KR Kidsnote Kit — native Home Assistant Kidsnote archive & viewer integration."""
+from __future__ import annotations
+
+import logging
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.core import Event, HomeAssistant
+
+from .const import DOMAIN
+from .coordinator import KidsnoteCoordinator
+from .panel import async_remove_panel, async_setup_panel
+from .views import async_register_views
+
+_LOGGER = logging.getLogger(__name__)
+
+PLATFORMS = [Platform.SENSOR, Platform.CALENDAR, Platform.BUTTON]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up KR Kidsnote Kit from a config entry."""
+    coordinator = KidsnoteCoordinator(hass, entry)
+    await coordinator.async_start_worker()
+    await coordinator.async_config_entry_first_refresh()
+
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
+        "coordinator": coordinator,
+    }
+
+    async_register_views(hass)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await async_setup_panel(hass)
+
+    def _on_stop(_event: Event) -> None:
+        coordinator.stop_worker()
+
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _on_stop))
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    return True
+
+
+async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload integration cleanly when options change."""
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Unload a config entry and stop the backup worker cleanly."""
+    ed = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if ed and "coordinator" in ed:
+        await hass.async_add_executor_job(ed["coordinator"].stop_worker)
+
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unload_ok:
+        hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+
+    if not hass.data.get(DOMAIN):
+        await async_remove_panel(hass)
+
+    return unload_ok

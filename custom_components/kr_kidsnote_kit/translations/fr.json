@@ -1,0 +1,108 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "KR Kidsnote Kit",
+        "description": "Configure your Kidsnote account (ID/password or session_cookie). You can also specify an existing local archive folder for offline viewing.",
+        "data": {
+          "username": "Kidsnote ID (optional if session cookie is set)",
+          "password": "Password",
+          "session_cookie": "Session Cookie (for 2FA accounts)",
+          "interval_hours": "Sync interval (hours, min 6h)",
+          "child_ids": "Child IDs to back up (comma-separated, blank for all)",
+          "archive_dir": "Archive directory path (optional, blank for default)",
+          "include_albums": "Back up albums",
+          "include_notices": "Back up notices",
+          "include_menus": "Back up menus",
+          "include_schedules": "Back up schedules",
+          "include_medications": "Back up medication requests",
+          "include_return_homes": "Back up return-home consents",
+          "include_temperatures": "Back up temperature logs",
+          "notify_event": "Fire Home Assistant event on new records"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate KR Kidsnote Kit",
+        "description": "Your Kidsnote session has expired or credentials need updating. Enter your account credentials or a fresh session_cookie.",
+        "data": {
+          "username": "Kidsnote ID",
+          "password": "Password",
+          "session_cookie": "Session Cookie"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid credentials or expired session cookie.",
+      "2fa_enabled": "Two-step verification is enabled. Sign in via browser and provide session_cookie.",
+      "rate_limited": "Kidsnote rate limit active. Please try again later.",
+      "cannot_connect": "Could not connect to Kidsnote.",
+      "missing_credentials": "Enter a Kidsnote ID and password, a session_cookie, or an existing archive folder.",
+      "invalid_child_ids": "Child IDs must be positive integers separated by commas.",
+      "invalid_archive_dir": "Archive directory must be inside Home Assistant config, /media, or /share."
+    },
+    "abort": {
+      "already_configured": "KR Kidsnote Kit is already configured.",
+      "reauth_successful": "Reauthentication succeeded."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "KR Kidsnote Kit Options",
+        "description": "Leave password and session cookie blank to keep existing stored credentials.",
+        "data": {
+          "username": "Kidsnote ID",
+          "password": "New Password (leave blank to keep current)",
+          "session_cookie": "New Session Cookie (leave blank to keep current)",
+          "interval_hours": "Sync interval (hours, min 6h)",
+          "child_ids": "Child IDs to back up (comma-separated, blank for all)",
+          "archive_dir": "Archive directory path (optional)",
+          "include_albums": "Back up albums",
+          "include_notices": "Back up notices",
+          "include_menus": "Back up menus",
+          "include_schedules": "Back up schedules",
+          "include_medications": "Back up medication requests",
+          "include_return_homes": "Back up return-home consents",
+          "include_temperatures": "Back up temperature logs",
+          "notify_event": "Fire Home Assistant event on new records"
+        }
+      }
+    },
+    "error": {
+      "invalid_child_ids": "Child IDs must be positive integers separated by commas.",
+      "invalid_archive_dir": "Archive directory must be inside Home Assistant config, /media, or /share."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_backup_status": {
+        "name": "État de sauvegarde"
+      },
+      "total_records": {
+        "name": "Enregistrements archivés"
+      },
+      "upcoming_supplies": {
+        "name": "Affaires à préparer"
+      },
+      "archive_storage": {
+        "name": "Stockage archive"
+      }
+    },
+    "calendar": {
+      "daycare_calendar": {
+        "name": "Calendrier crèche"
+      }
+    },
+    "button": {
+      "sync_now": {
+        "name": "Synchroniser"
+      }
+    }
+  },
+  "issues": {
+    "auth_expired": {
+      "title": "Kidsnote authentication required",
+      "description": "KR Kidsnote Kit could not authenticate with Kidsnote ({reason}). Open the integration page to reauthenticate."
+    }
+  }
+}

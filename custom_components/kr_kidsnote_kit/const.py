@@ -1,0 +1,42 @@
+"""Constants for KR Kidsnote Kit."""
+from __future__ import annotations
+
+DOMAIN = "kr_kidsnote_kit"
+INTEGRATION_NAME = "KR Kidsnote Kit"
+
+CONF_USERNAME = "username"
+CONF_PASSWORD = "password"
+CONF_SESSION_COOKIE = "session_cookie"
+CONF_INTERVAL_HOURS = "interval_hours"
+CONF_CHILD_IDS = "child_ids"
+CONF_ARCHIVE_DIR = "archive_dir"
+
+CONF_INCLUDE_ALBUMS = "include_albums"
+CONF_INCLUDE_NOTICES = "include_notices"
+CONF_INCLUDE_MENUS = "include_menus"
+CONF_INCLUDE_SCHEDULES = "include_schedules"
+CONF_INCLUDE_MEDICATIONS = "include_medications"
+CONF_INCLUDE_RETURN_HOMES = "include_return_homes"
+CONF_INCLUDE_TEMPERATURES = "include_temperatures"
+CONF_NOTIFY_EVENT = "notify_event"
+
+DEFAULT_INTERVAL_HOURS = 24
+MIN_INTERVAL_HOURS = 6
+MAX_INTERVAL_HOURS = 168
+
+BACKUP_SPREAD_SECONDS = 30 * 60
+STARTUP_STAGGER_SECONDS = 30 * 60
+INITIAL_STAGGER_SECONDS = 30
+MANUAL_GAP_SECONDS = 15 * 60
+
+EVENT_BACKUP_COMPLETED = "kr_kidsnote_kit_backup_completed"
+ISSUE_AUTH_EXPIRED = "auth_expired"
+
+PANEL_URL = "kr-kidsnote-kit"
+PANEL_TITLE = "키즈노트 보관함"
+PANEL_ICON = "mdi:book-open-page-variant"
+API_PREFIX = "/api/kr_kidsnote_kit"
+STATIC_PANEL_URL = "/kr_kidsnote_kit_panel"
+
+DEFAULT_ARCHIVE_SUBDIR = ".storage/kr_kidsnote_kit/archive"
+MEDIA_TOKEN_TTL_SECONDS = 900

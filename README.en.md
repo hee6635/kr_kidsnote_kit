@@ -1,0 +1,70 @@
+# KR Kidsnote Kit
+
+[한국어](README.md) | [English](README.en.md)
+
+[![HACS Validate](https://github.com/redchupa/kr_kidsnote_kit/actions/workflows/hacs.yml/badge.svg)](https://github.com/redchupa/kr_kidsnote_kit/actions/workflows/hacs.yml)
+[![Hassfest](https://github.com/redchupa/kr_kidsnote_kit/actions/workflows/hassfest.yml/badge.svg)](https://github.com/redchupa/kr_kidsnote_kit/actions/workflows/hassfest.yml)
+[![Tests](https://github.com/redchupa/kr_kidsnote_kit/actions/workflows/test.yml/badge.svg)](https://github.com/redchupa/kr_kidsnote_kit/actions/workflows/test.yml)
+[![Release](https://img.shields.io/github/v/release/redchupa/kr_kidsnote_kit?label=release)](https://github.com/redchupa/kr_kidsnote_kit/releases)
+[![License](https://img.shields.io/github/license/redchupa/kr_kidsnote_kit)](LICENSE)
+
+A Home Assistant HACS integration that backs up Korean Kidsnote daycare records, photos, videos, and document attachments locally and serves an integrated sidebar archive viewer.
+
+No separate Docker add-on is required. All features from the `kidsnote-ha-backup` add-on run natively inside Home Assistant.
+
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=redchupa&repository=kr_kidsnote_kit&category=integration)
+
+## Features
+
+- Archives all 8 Kidsnote collections (reports, albums, notices, menus, schedules, medication requests, return-home consents, temperature logs) along with original photos, videos, and attached documents.
+- Extracts searchable plain text from PDF, HWP, HWPX, PPTX, and DOCX attachments.
+- Extracts supply requests and dated daycare events from teacher posts and exposes upcoming events through a native Home Assistant `calendar` entity.
+- Includes a self-contained sidebar archive viewer with 7 themes, monthly media ZIP export, home notes, and report pattern statistics.
+- Provides `sensor` (backup status, total archived records, unchecked supplies, archive storage), `calendar` (daycare schedule), and `button` (sync now) entities, and fires `kr_kidsnote_kit_backup_completed` events.
+- Supports attaching an existing archive folder under `/config`, `/media`, or `/share`.
+
+## Installation
+
+1. Add `https://github.com/redchupa/kr_kidsnote_kit` (Integration) in HACS and download it.
+2. Restart Home Assistant.
+3. Go to Settings -> Devices & Services -> Add Integration and search for `KR Kidsnote Kit`.
+4. Sign in with your Kidsnote ID and password, or provide a `session_cookie` for accounts with two-step verification.
+
+## Security and Rate Limiting
+
+- Passwords and session cookies use masked password selectors, are never prefilled in Options, and are redacted from diagnostics and logs.
+- Session cookies are only sent to `www.kidsnote.com` and never forwarded to third-party media CDNs.
+- All viewer endpoints require Home Assistant authentication; media and ZIP downloads use short-lived signed tokens and strict path-traversal protection.
+- Built-in traffic pacing enforces 1s API / 2s media request spacing, a 6-hour minimum sync interval, a 15-minute manual sync gap, up to 30-minute startup stagger, and a 60-minute automatic cooldown on HTTP 429/503 responses.
+
+## Issues and License
+
+- Bug reports and questions: <https://github.com/redchupa/kr_kidsnote_kit/issues>
+- License: MIT License — [LICENSE](LICENSE)
+
+---
+
+## ☕ Support
+
+If this integration is helpful, consider buying me a coffee ☕
+Your support helps keep the project maintained and improved.
+
+<table>
+  <tr>
+    <td align="center">
+      <b>Toss</b><br/>
+      <img src="https://raw.githubusercontent.com/redchupa/kr_kidsnote_kit/main/images/toss-donation.png" alt="Toss Donation QR" width="200"/>
+    </td>
+    <td align="center">
+      <b>PayPal</b><br/>
+      <img src="https://raw.githubusercontent.com/redchupa/kr_kidsnote_kit/main/images/paypal-donation.png" alt="PayPal Donation QR" width="200"/>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="https://github.com/sponsors/redchupa"><img src="https://img.shields.io/badge/GitHub_Sponsors-❤️-pink?style=for-the-badge&logo=githubsponsors" alt="GitHub Sponsors"></a>
+  <a href="https://www.paypal.com/redchupa"><img src="https://img.shields.io/badge/PayPal-Donate-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="PayPal"></a>
+</p>
+
+If you found this useful, please consider giving the repository a ⭐ Star.
