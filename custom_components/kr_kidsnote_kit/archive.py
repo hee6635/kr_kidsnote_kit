@@ -44,6 +44,9 @@ KST = timezone(timedelta(hours=9))
 # 포크 설정: 사진·영상은 받지 않고(첨부 문서는 받음), 공지는 최근 40일치만 보관한다.
 # shortcut: 설정 화면 옵션이 아닌 상수, 다르게 쓰고 싶어지면 config_flow 옵션으로 승격
 SKIP_PHOTOS_VIDEOS = True
+# 단, 공지 본문에 붙은 사진은 받는다. 월 소식지·식단표가 사진으로만 올라오기 때문이다.
+# 앨범·알림장·댓글 사진과 영상은 계속 받지 않는다.
+NOTICE_IMAGES = True
 NOTICE_KEEP_DAYS = 40
 KIND_LABELS = {
     "reports": "알림장",
@@ -439,7 +442,7 @@ class Archive:
                     if kind == "reports" or exc.status != 404:
                         raise
                     comments = None
-            attachments = self.post_media(folder, item)
+            attachments = self.post_media(folder, item, images=(kind == "notices" and NOTICE_IMAGES))
             if comments is not None:
                 comments = [
                     {**comment, "_local_attachments": self.post_media(
@@ -481,14 +484,14 @@ class Archive:
                 )
         return item
 
-    def post_media(self, folder, item, prefix=""):
+    def post_media(self, folder, item, prefix="", images=False):
         return [
             self.media(folder, obj, prefix + label, extension)
             for keys, label, extension in (
                 (IMAGE_KEYS, "image", ".jpg"), (VIDEO_KEYS, "video", ".mp4"),
                 (FILE_KEYS, "file", ".bin"),
             )
-            if not (SKIP_PHOTOS_VIDEOS and label in ("image", "video"))
+            if not (SKIP_PHOTOS_VIDEOS and (label == "video" or (label == "image" and not images)))
             for obj in attachment_list(first_value(item, keys))
         ]
 
@@ -882,11 +885,23 @@ class Archive:
                 LOG.info("Center %s: backing up center records from %s onward.", center_id, since.isoformat())
             if options["include_notices"]:
                 cutoff = datetime.now(KST).date() - timedelta(days=NOTICE_KEEP_DAYS)
+                notice_since = cutoff if since is None else max(since, cutoff)
                 self.collection(
                     f"{V1}/centers/{center_id}/notices/", root / "notices", "notices",
-                    alternate="notices", since=cutoff if since is None else max(since, cutoff),
+                    alternate="notices", since=notice_since,
                     collection_id=f"center:{center_id}:notices",
                 )
+                # 포크: 반 공지(월 소식지 등)는 반 ID(cls)를 붙여야 내려온다.
+                # 일정표·투약의뢰서와 같은 방식이다. 원 공지와 같은 폴더에 두며, 이미 받은 공지는 id로 건너뛴다.
+                class_id = center_classes.get(center_id)
+                if class_id:
+                    self.collection(
+                        f"{V1}/centers/{center_id}/notices/", root / "notices", "notices",
+                        alternate="notices", since=notice_since,
+                        collection_id=f"center:{center_id}:class:{class_id}:notices", cls=class_id,
+                    )
+                else:
+                    LOG.info("Center %s: 반 ID를 찾지 못해 반 공지는 건너뜁니다.", center_id)
                 prune_older(root / "notices", cutoff)
             if options["include_menus"]:
                 self.collection(
