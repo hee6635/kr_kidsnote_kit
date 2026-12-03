@@ -204,3 +204,23 @@ def test_archive_service_safe_path_and_roundtrip(tmp_path: Path) -> None:
     with zipfile.ZipFile(io.BytesIO(buf), "r") as zf:
         assert zf.namelist() == ["photo1.jpg"]
         assert zf.read("photo1.jpg") == b"\xff\xd8\xff\xe0TESTJPG"
+
+
+def test_fork_skips_photos_videos_but_keeps_files(tmp_path) -> None:
+    archive = _load_pkg_module("archive")
+    got = []
+    fake = types.SimpleNamespace(media=lambda folder, obj, label, ext: got.append(label) or label)
+    item = {"attached_images": [{"original": "/a.jpg"}], "attached_video": {"original": "/v.mp4"},
+            "attached_files": [{"original": "/f.pdf"}]}
+    archive.Archive.post_media(fake, tmp_path, item)
+    assert got == ["file"]
+
+
+def test_fork_prunes_notices_older_than_cutoff(tmp_path) -> None:
+    archive = _load_pkg_module("archive")
+    for name, created in (("old", "2026-01-01T09:00:00"), ("new", "2026-03-01T09:00:00"), ("nodate", None)):
+        (tmp_path / name).mkdir()
+        meta = {"created": created} if created else {}
+        (tmp_path / name / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    assert archive.prune_older(tmp_path, date(2026, 2, 1)) == 1
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["new", "nodate"]

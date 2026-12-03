@@ -8,6 +8,8 @@
 [![Release](https://img.shields.io/github/v/release/redchupa/kr_kidsnote_kit?label=release)](https://github.com/redchupa/kr_kidsnote_kit/releases)
 [![License](https://img.shields.io/github/license/redchupa/kr_kidsnote_kit)](LICENSE)
 
+> **포크 변경점 (hee6635):** 사진·영상은 받지 않고(첨부 문서는 받음), 공지는 최근 40일치만 보관합니다. `archive.py`의 `SKIP_PHOTOS_VIDEOS`, `NOTICE_KEEP_DAYS` 참고.
+
 어린이집·유치원 키즈노트의 알림장, 앨범, 공지사항, 식단표, 일정표, 투약의뢰서, 귀가동의서, 체온기록과 사진·영상·첨부문서를 Home Assistant 로컬에 자동으로 백업하고, 사이드바 보관함에서 바로 열어볼 수 있는 HACS 커스텀 통합입니다.
 
 별도 Docker 애드온 없이 Home Assistant 내부에서 바로 실행되며, 기존 `kidsnote-ha-backup` 애드온의 보관함 뷰어와 자동 백업, 준비물·일정 추출, 통계분석 기능을 그대로 통합했습니다.

@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import tempfile
 import time
 from contextlib import contextmanager
@@ -40,6 +41,10 @@ MONTH_KEY = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2])")
 CHECKPOINT_TTL_SECONDS = 48 * 60 * 60
 OLDER_STOP_STREAK = 10
 KST = timezone(timedelta(hours=9))
+# 포크 설정: 사진·영상은 받지 않고(첨부 문서는 받음), 공지는 최근 40일치만 보관한다.
+# shortcut: 설정 화면 옵션이 아닌 상수, 다르게 쓰고 싶어지면 config_flow 옵션으로 승격
+SKIP_PHOTOS_VIDEOS = True
+NOTICE_KEEP_DAYS = 40
 KIND_LABELS = {
     "reports": "알림장",
     "albums": "앨범",
@@ -206,6 +211,24 @@ def record_date(item) -> date | None:
             except ValueError:
                 continue
     return None
+
+
+def prune_older(folder: Path, cutoff: date) -> int:
+    """cutoff보다 오래된 기록 폴더를 지운다. 날짜를 알 수 없는 기록은 남긴다."""
+    removed = 0
+    if not folder.is_dir():
+        return removed
+    for record in folder.iterdir():
+        try:
+            written = record_date(json.loads((record / "meta.json").read_text(encoding="utf-8")))
+        except (OSError, ValueError, AttributeError):
+            continue
+        if written is not None and written < cutoff:
+            shutil.rmtree(record, ignore_errors=True)
+            removed += 1
+    if removed:
+        LOG.info("%s: %d일 지난 기록 %d건 삭제", folder.name, (datetime.now(KST).date() - cutoff).days, removed)
+    return removed
 
 
 def has_complete_local_record(folder: Path, kind: str) -> bool:
@@ -395,7 +418,7 @@ class Archive:
     def save(self, folder, kind, item):
         self.check_stop()
         if kind == "menus":
-            attachments = [
+            attachments = [] if SKIP_PHOTOS_VIDEOS else [
                 self.media(folder, item[key], key, ".jpg")
                 for key in MENU_PHOTOS if item.get(key)
             ]
@@ -465,6 +488,7 @@ class Archive:
                 (IMAGE_KEYS, "image", ".jpg"), (VIDEO_KEYS, "video", ".mp4"),
                 (FILE_KEYS, "file", ".bin"),
             )
+            if not (SKIP_PHOTOS_VIDEOS and label in ("image", "video"))
             for obj in attachment_list(first_value(item, keys))
         ]
 
@@ -857,10 +881,13 @@ class Archive:
             if since is not None:
                 LOG.info("Center %s: backing up center records from %s onward.", center_id, since.isoformat())
             if options["include_notices"]:
+                cutoff = datetime.now(KST).date() - timedelta(days=NOTICE_KEEP_DAYS)
                 self.collection(
                     f"{V1}/centers/{center_id}/notices/", root / "notices", "notices",
-                    alternate="notices", since=since, collection_id=f"center:{center_id}:notices",
+                    alternate="notices", since=cutoff if since is None else max(since, cutoff),
+                    collection_id=f"center:{center_id}:notices",
                 )
+                prune_older(root / "notices", cutoff)
             if options["include_menus"]:
                 self.collection(
                     f"{V1}/centers/{center_id}/menu/", root / "menus", "menus",
